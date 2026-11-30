@@ -1,0 +1,143 @@
+name: Publier le Setup SESSION 300 sur MAJ
+run-name: SESSION 300 - Transfert du Setup 1.3.0 valide
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-session-300-from-artifact.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: session-setup-automatic-publication
+  cancel-in-progress: false
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperer uniquement le Setup valide du RUN 300
+        shell: bash
+        env:
+          SOURCE_TOKEN: ${{ secrets.SESSION_RELEASE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$SOURCE_TOKEN"
+          export GH_TOKEN="$SOURCE_TOKEN"
+          source=mini56/ECU-Mems-Manager-Session
+          gh api "repos/$source/actions/runs/46403686872" > /tmp/session300-run.json
+          gh api "repos/$source/actions/artifacts/15373841599" > /tmp/session300-artifact.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          run=json.loads(Path('/tmp/session300-run.json').read_text())
+          artifact=json.loads(Path('/tmp/session300-artifact.json').read_text())
+          assert run['id']==46403686872 and run['head_sha']=='7e9c6347b1ddbac78b35ead91b70037730e58fe2'
+          assert run['status']=='completed' and run['conclusion']=='success'
+          assert artifact['id']==15373841599 and artifact['name']=='SESSION-300-Setup' and not artifact['expired']
+          assert artifact['workflow_run']['id']==run['id']
+          assert artifact['digest']=='sha256:b59b7c153f3fd8ddeaab137427cf7197230974e9c9d4f6dfa37d8093835dd412'
+          PY
+          mkdir -p /tmp/session300-input /tmp/session300-public
+          gh run download 46403686872 --repo "$source" --name SESSION-300-Setup --dir /tmp/session300-input
+          python3 - <<'PY'
+          import hashlib, shutil
+          from pathlib import Path
+          files=list(Path('/tmp/session300-input').rglob('*.exe'))
+          assert len(files)==1, files
+          source=files[0]
+          with source.open('rb') as f:
+              assert f.read(2)==b'MZ'
+              f.seek(0)
+              sha=hashlib.file_digest(f,'sha256').hexdigest()
+          assert sha=='bbe6b28db45054c715c7df826acfb5a99afc42141bdf18074a3005ceda6351ad'
+          target=Path('/tmp/session300-public/ECU-Mems-Manager-Session-300-Setup.exe')
+          shutil.move(source,target)
+          target.with_name('SESSION-300-Setup.sha256').write_text(f'{sha}  {target.name}\n',encoding='ascii')
+          print('SESSION_300_EXACT_SETUP_VERIFIED',sha,target.stat().st_size)
+          PY
+          python3 tools/public_session_notes.py 300 > /tmp/session300-notes.md
+      - name: Publier les deux fichiers controles en premiere place
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          public=mini56/ECU-Mems-Manager-Session-MAJ
+          tag=mems-session-build-300
+          dir=/tmp/session300-public
+          gh api "repos/$public/releases?per_page=100" > /tmp/session300-releases.json
+          if ! jq -e --arg tag "$tag" 'any(.[]; .tag_name == $tag)' /tmp/session300-releases.json >/dev/null; then
+            gh release create "$tag" "$dir/ECU-Mems-Manager-Session-300-Setup.exe" "$dir/SESSION-300-Setup.sha256" --repo "$public" --draft --title 'ECU MEMS Manager SESSION 300 - Setup Windows 1.3.0' --notes-file /tmp/session300-notes.md
+          fi
+          gh release view "$tag" --repo "$public" --json assets,isDraft,isPrerelease > /tmp/session300-release.json
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          # The release listing exposes the API's asset digest and size.
+          repo='mini56/ECU-Mems-Manager-Session-MAJ'
+          def release():
+              entries=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases?per_page=100'],text=True))
+              return next(r for r in entries if r['tag_name']=='mems-session-build-300')
+          r=release()
+          assets={a['name']:a for a in r['assets']}
+          files=list(Path('/tmp/session300-public').iterdir())
+          assert len(files)==2 and set(assets)<=set(f.name for f in files)
+          for f in files:
+              if f.name not in assets:
+                  assert r['draft'], 'Refuse to modify existing public release'
+                  subprocess.run(['gh','release','upload',r['tag_name'],str(f),'--repo',repo],check=True)
+          def verify(r):
+              assets={a['name']:a for a in r['assets']}
+              assert set(assets)==set(f.name for f in files)
+              for f in files:
+                  with f.open('rb') as stream:
+                      digest=hashlib.file_digest(stream,'sha256').hexdigest()
+                  assert assets[f.name]['digest']=='sha256:'+digest
+                  assert assets[f.name]['size']==f.stat().st_size
+          verify(release())
+          subprocess.run(['gh','release','edit',r['tag_name'],'--repo',repo,'--draft=false','--prerelease=false','--latest','--notes-file','/tmp/session300-notes.md'],check=True)
+          verify(release())
+          latest=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases/latest'],text=True))
+          assert latest['tag_name']==r['tag_name'] and not latest['draft'] and not latest['prerelease']
+          print('SESSION_300_PUBLIC_LATEST_VERIFIED')
+          PY
+      - name: Actualiser exclusivement le programme dans le manifeste
+        shell: bash
+        run: |
+          set -euo pipefail
+          git pull --ff-only origin main
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          path=Path('manifest.json')
+          raw=path.read_text(encoding='utf-8')
+          before=json.loads(raw)
+          program=before['program']
+          current=re.search(r'/mems-session-build-(\d+)/',program['release_url'])
+          assert current and int(current.group(1))<=300
+          updates={'available':True,'version':'1.3.0','release_url':'https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-session-build-300/ECU-Mems-Manager-Session-300-Setup.exe','sha256':'bbe6b28db45054c715c7df826acfb5a99afc42141bdf18074a3005ceda6351ad'}
+          # Preserve all other manifest bytes including the documentary bases.
+          start=raw.index('"program"')
+          end=raw.index('"documentary_bases"',start)
+          block=raw[start:end]
+          for key,value in updates.items():
+              pattern=r'("'+re.escape(key)+r'"\s*:\s*)(?:true|false|"(?:[^"\\]|\\.)*")'
+              block,n=re.subn(pattern,lambda m:m[1]+json.dumps(value),block,count=1)
+              assert n==1,key
+          result=raw[:start]+block+raw[end:]
+          expected=json.loads(raw)
+          expected['program'].update(updates)
+          assert json.loads(result)==expected
+          path.write_text(result,encoding='utf-8')
+          print('SESSION_300_MANIFEST_PROGRAM_ONLY_VERIFIED')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add manifest.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publication programme SESSION 300 - 1.3.0'
+            git push origin HEAD:main
+          fi
+          echo SESSION_300_PUBLICATION_COMPLETE
