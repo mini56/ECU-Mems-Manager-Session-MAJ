@@ -3,9 +3,9 @@
   "application": "ECU MEMS Manager SESSION",
   "program": {
     "available": true,
-    "version": "1.2.6",
-    "release_url": "https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-session-build-206/ECU-Mems-Manager-Session-206-Setup.exe",
-    "sha256": "b533af8371d6a70c45090adc8aaeec21c1058f72c4f2ee68ca51e5fcb1c5e07f",
+    "version": "1.3.0",
+    "release_url": "https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-session-build-300/ECU-Mems-Manager-Session-300-Setup.exe",
+    "sha256": "bbe6b28db45054c715c7df826acfb5a99afc42141bdf18074a3005ceda6351ad",
     "test_release": {
       "version": "1.1.40",
       "channel": "TEST",
