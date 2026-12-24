@@ -1,0 +1,138 @@
+name: Publier APK Android de test 601
+run-name: MAJ Android - APK de test 601 valide
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-android-test-601.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-test-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verifier le run prive et extraire uniquement l'APK valide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.SESSION_RELEASE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          source=mini56/ECU-Mems-Manager-Session
+          gh api "repos/$source/actions/runs/51613056278" > "$RUNNER_TEMP/android-run.json"
+          gh api "repos/$source/actions/runs/51613056278/artifacts" > "$RUNNER_TEMP/android-artifacts.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          run=json.loads((root/'android-run.json').read_text())
+          assert run['id']==51613056278
+          assert run['head_sha']=='d606ff6521daf7e540e3ade5447ca50b981a896d'
+          assert run['head_branch']=='port/android' and run['path']=='.github/workflows/android-apk-request.yml'
+          assert run['run_number']==6 and run['run_attempt']==1
+          assert run['status']=='completed' and run['conclusion']=='success'
+          rows=json.loads((root/'android-artifacts.json').read_text())['artifacts']
+          a=next(x for x in rows if x['id']==17779099161)
+          assert a['name']=='ECU-MEMS-Android-test-6-1' and not a['expired']
+          assert a['workflow_run']['id']==run['id']
+          assert a['digest']=='sha256:4eafaa3df50738dd38d64b95edafc2be99412831f1f8ec382c68e047219b0d64'
+          assert a['size_in_bytes']==2512789
+          PY
+          gh api "repos/$source/actions/artifacts/17779099161/zip" > "$RUNNER_TEMP/android-artifact.zip"
+          python3 - <<'PY'
+          import hashlib, os, re, zipfile
+          from pathlib import Path, PurePosixPath
+          root=Path(os.environ['RUNNER_TEMP'])
+          archive=root/'android-artifact.zip'
+          assert archive.stat().st_size==2512789
+          assert hashlib.sha256(archive.read_bytes()).hexdigest()=='4eafaa3df50738dd38d64b95edafc2be99412831f1f8ec382c68e047219b0d64'
+          expected='ECU-MEMS-Android-0.1.0-test-6.1-601-6ec5c357fce8.apk'
+          with zipfile.ZipFile(archive) as z:
+              members=[x for x in z.infolist() if not x.is_dir()]
+              def one(name):
+                  files=[x for x in members if PurePosixPath(x.filename).name==name]
+                  assert len(files)==1 and files[0].file_size<100_000_000, name
+                  return z.read(files[0])
+              assert sum(PurePosixPath(x.filename).suffix=='.apk' for x in members)==1
+              apk=one(expected)
+              digest=hashlib.sha256(apk).hexdigest()
+              assert one('SHA256.txt').decode('ascii').strip()==digest+'  '+expected
+              report=one('controle-apk.txt').decode('utf-8')
+              assert 'Source : 6ec5c357fce83dd356e90a938e2db9a01882fd36' in report
+              assert 'Version : 0.1.0-test-6.1 (601)' in report
+              assert 'Type : APK debug de test' in report
+          out=root/'android-public'
+          out.mkdir()
+          target=out/'ECU-MEMS-Android-test-601.apk'
+          target.write_bytes(apk)
+          with zipfile.ZipFile(target) as apk_zip:
+              assert 'AndroidManifest.xml' in apk_zip.namelist()
+              assert 'classes.dex' in apk_zip.namelist()
+          (out/'SHA256.txt').write_text(digest+'  '+target.name+'\n',encoding='ascii')
+          print('ANDROID_VALIDATED_APK',target.name,digest,len(apk))
+          PY
+      - name: Publier une prerelease Android distincte - aucun changement Windows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          repo='mini56/ECU-Mems-Manager-Session-MAJ'
+          tag='mems-android-test-601'
+          root=Path(os.environ['RUNNER_TEMP'])
+          directory=root/'android-public'
+          files=sorted(directory.iterdir())
+          notes=root/'android-notes.md'
+          notes.write_text("""## Android — version de test 601
+          - APK de test 0.1.0-test-6.1 ; Android 7.0 minimum, diagnostic par USB OTG uniquement.
+          - Compilation, tests unitaires et contrôles APK validés ; 87 vérifications d’installation et de navigation réussies sur Android 7, 16 et 17. Corrections de la position des titres et traductions supplémentaires. Essais sur calculateur réel non réalisés.
+          - Signature de test temporaire : une prochaine version peut ne pas être installable par-dessus celle-ci. Sauvegarder les sessions avant toute migration ou désinstallation.
+          - Ce téléchargement n'est pas une version stable et ne remplace pas le Setup Windows.
+          - Vérifier l'empreinte SHA-256 fournie avant installation.
+          """.replace('          ','').strip()+'\n',encoding='utf-8')
+          def gh(*args):
+              return subprocess.check_output(['gh',*args],text=True)
+          def existing():
+              for page in range(1,21):
+                  items=json.loads(gh('api',f'repos/{repo}/releases?per_page=100&page={page}'))
+                  for r in items:
+                      if r['tag_name']==tag:return r
+                  if len(items)<100:return None
+              raise SystemExit('Liste des releases trop longue : abandon sans modification')
+          r=existing()
+          if r is None:
+              gh('release','create',tag,*map(str,files),'--repo',repo,'--draft','--prerelease','--latest=false',
+                 '--title','ECU MEMS Manager Android - test 601','--notes-file',str(notes))
+              r=existing()
+          assert r is not None
+          assert r['draft'] or r['prerelease'], 'Ne jamais modifier une version stable'
+          known={f.name:f for f in files}
+          def verify(r,complete):
+              actual={a['name']:a for a in r['assets']}
+              assert set(actual)<=set(known)
+              if complete:assert set(actual)==set(known)
+              for name,a in actual.items():
+                  f=known[name]
+                  assert a['size']==f.stat().st_size
+                  assert a['digest']=='sha256:'+hashlib.sha256(f.read_bytes()).hexdigest()
+              return actual
+          actual=verify(r,False)
+          if r['draft']:
+              for f in files:
+                  if f.name not in actual:
+                      gh('release','upload',tag,str(f),'--repo',repo)
+              verify(existing(),True)
+              gh('release','edit',tag,'--repo',repo,'--draft=false','--prerelease=true','--latest=false')
+          r=existing()
+          assert not r['draft'] and r['prerelease']
+          verify(r,True)
+          print('ANDROID_PUBLICATION_TEST_VERIFIEE',r['html_url'])
+          PY
