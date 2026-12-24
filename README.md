@@ -4,9 +4,11 @@ Ce dépôt regroupe **les mises à jour du programme** et, à terme, **une base 
 
 ## Android — APK de test
 
-**Version 0.1.0-test-5.1 (build 501, 24 décembre 2026)** — [Télécharger l’APK Android](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-android-test-501/ECU-MEMS-Android-test-501.apk) · [Version et empreinte SHA-256](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/tag/mems-android-test-501).
+**Version 0.1.0-test-6.1 (build 601, 24 décembre 2026)** — [Télécharger l’APK Android](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-android-test-601/ECU-MEMS-Android-test-601.apk) · [Version et empreinte SHA-256](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/tag/mems-android-test-601).
 
-Android 7.0 ou supérieur, diagnostic exclusivement par USB OTG. Compilation et tests logiciels réussis ; essais matériels à réaliser. Préversion signée avec une clé de test temporaire : sauvegarder les sessions avant toute migration ou désinstallation ; l’installation par-dessus une prochaine version n’est pas garantie. Ce téléchargement est indépendant du Setup Windows.
+Android 7.0 ou supérieur, diagnostic exclusivement par USB OTG. Compilation, tests unitaires et 87 contrôles d’installation/navigation réussis sur Android 7, 16 et 17. Correction du positionnement des titres sous les barres système et traductions supplémentaires. Essais matériels à réaliser.
+
+**Important :** préversion signée avec une clé de test temporaire ; le certificat du build 601 diffère de celui du 501. Il n'est donc pas possible d'installer le 601 par-dessus le 501. Exporter et sauvegarder toutes les sessions avant d'envisager la désinstallation de l'ancien build. Le [build 501 précédent reste disponible](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/tag/mems-android-test-501). Ce téléchargement est indépendant du Setup Windows.
 
 ## Avancement vérifié — 12 novembre 2026
 
