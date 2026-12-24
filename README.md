@@ -2,6 +2,12 @@
 
 Ce dépôt regroupe **les mises à jour du programme** et, à terme, **une base documentaire complète par langue**.
 
+## Android — APK de test
+
+**Version 0.1.0-test-5.1 (build 501, 24 décembre 2026)** — [Télécharger l’APK Android](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/download/mems-android-test-501/ECU-MEMS-Android-test-501.apk) · [Version et empreinte SHA-256](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/tag/mems-android-test-501).
+
+Android 7.0 ou supérieur, diagnostic exclusivement par USB OTG. Compilation et tests logiciels réussis ; essais matériels à réaliser. Préversion signée avec une clé de test temporaire : sauvegarder les sessions avant toute migration ou désinstallation ; l’installation par-dessus une prochaine version n’est pas garantie. Ce téléchargement est indépendant du Setup Windows.
+
 ## Avancement vérifié — 12 novembre 2026
 
 **Mise à jour du 13 novembre 2026 :** [SESSION 140 de test disponible](https://github.com/mini56/ECU-Mems-Manager-Session-MAJ/releases/tag/mems-session-140-admin-encrypted-documentary-TEST). L'importation de bases non chiffrées et la création d'un mot de passe par l'utilisateur ont été supprimées. Windows a validé le chiffrement AES-GCM et l'installation sur données de test. Les packs des manuels constructeurs ne sont pas encore publiés, et le secret `MEMS_DOCUMENTARY_PUBLISH_PASSWORD` doit être accessible comme **Repository secret Actions** du workflow de fabrication.
